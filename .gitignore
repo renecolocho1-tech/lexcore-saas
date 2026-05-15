@@ -1,0 +1,17 @@
+node_modules
+.next
+.vercel
+.git-index
+.git-index.lock
+out
+dist
+coverage
+.env
+.env.local
+.env*.local
+*.log
+start-test.txt
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

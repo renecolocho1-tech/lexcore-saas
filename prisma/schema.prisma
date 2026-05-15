@@ -1,0 +1,667 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  DELETED
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  TRIAL
+  SUSPENDED
+  CANCELLED
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  LAWYER
+  ASSISTANT
+  READ_ONLY
+}
+
+enum ClientType {
+  PERSON
+  COMPANY
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum CaseStatus {
+  OPEN
+  IN_PROGRESS
+  ON_HOLD
+  CLOSED
+  ARCHIVED
+}
+
+enum CasePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ActivityType {
+  NOTE
+  CALL
+  MEETING
+  HEARING
+  FILING
+  NOTIFICATION
+  RESOLUTION
+  TASK
+  DOCUMENT
+  OTHER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELLED
+  OVERDUE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum CalendarEventType {
+  HEARING
+  MEETING
+  DEADLINE
+  CLIENT_APPOINTMENT
+  INTERNAL_TASK
+  OTHER
+}
+
+enum DocumentStatus {
+  DRAFT
+  FINAL
+  ARCHIVED
+  DELETED
+}
+
+enum FileVisibility {
+  INTERNAL
+  SHARED_WITH_CLIENT
+  PRIVATE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  PARTIAL
+  CANCELLED
+  REFUNDED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  RESTORE
+  LOGIN
+  LOGOUT
+  DOWNLOAD
+  UPLOAD
+  VIEW
+  ROLE_CHANGE
+  STATUS_CHANGE
+  OTHER
+}
+
+model Organization {
+  id        String             @id @default(cuid())
+  name      String
+  legalName String?
+  taxId     String?
+  country   String             @default("SV")
+  currency  String             @default("USD")
+  timezone  String             @default("America/El_Salvador")
+  status    OrganizationStatus @default(TRIAL)
+
+  email   String?
+  phone   String?
+  address String?
+  logoUrl String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  memberships    Membership[]
+  clients        Client[]
+  cases          LegalCase[]
+  caseActivities CaseActivity[]
+  tasks          Task[]
+  calendarEvents CalendarEvent[]
+  documents      Document[]
+  templates      Template[]
+  fileAssets     FileAsset[]
+  payments       Payment[]
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  settings       OrganizationSetting[]
+  subscriptions  Subscription[]
+  invitations    OrganizationInvitation[]
+
+  @@index([status])
+  @@index([country])
+}
+
+model User {
+  id            String     @id @default(cuid())
+  name          String
+  email         String     @unique
+  emailVerified DateTime?
+  passwordHash  String?
+  avatarUrl     String?
+  status        UserStatus @default(ACTIVE)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  memberships         Membership[]
+  assignedCases       LegalCase[]              @relation("AssignedLawyer")
+  createdCases        LegalCase[]              @relation("CaseCreatedBy")
+  caseActivities      CaseActivity[]
+  assignedTasks       Task[]                   @relation("TaskAssignee")
+  createdTasks        Task[]                   @relation("TaskCreatedBy")
+  calendarEvents      CalendarEvent[]          @relation("CalendarEventCreatedBy")
+  uploadedFiles       FileAsset[]              @relation("FileUploadedBy")
+  createdDocuments    Document[]               @relation("DocumentCreatedBy")
+  createdTemplates    Template[]               @relation("TemplateCreatedBy")
+  auditLogs           AuditLog[]
+  notifications       Notification[]
+  sentInvitations     OrganizationInvitation[] @relation("InvitationsSent")
+  acceptedInvitations OrganizationInvitation[] @relation("InvitationsAccepted")
+
+  @@index([status])
+}
+
+model Membership {
+  id             String         @id @default(cuid())
+  organizationId String
+  userId         String
+  role           MembershipRole @default(LAWYER)
+  title          String?
+  isDefault      Boolean        @default(false)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@index([role])
+}
+
+model OrganizationInvitation {
+  id             String         @id @default(cuid())
+  organizationId String
+  email          String
+  role           MembershipRole @default(LAWYER)
+  tokenHash      String         @unique
+
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  revokedAt  DateTime?
+
+  invitedById  String?
+  acceptedById String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User?        @relation("InvitationsSent", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedBy   User?        @relation("InvitationsAccepted", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([email])
+  @@index([role])
+  @@index([expiresAt])
+  @@index([acceptedAt])
+  @@index([revokedAt])
+  @@index([invitedById])
+  @@index([acceptedById])
+}
+
+model OrganizationSetting {
+  id             String @id @default(cuid())
+  organizationId String
+  key            String
+  value          String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+}
+
+model Client {
+  id             String @id @default(cuid())
+  organizationId String
+
+  type   ClientType   @default(PERSON)
+  status ClientStatus @default(ACTIVE)
+
+  displayName String
+  firstName   String?
+  lastName    String?
+  companyName String?
+
+  dui      String?
+  nit      String?
+  passport String?
+  taxId    String?
+
+  email   String?
+  phone   String?
+  mobile  String?
+  address String?
+  city    String?
+  country String  @default("SV")
+
+  notes String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  cases        LegalCase[]
+  documents    Document[]
+  payments     Payment[]
+
+  @@index([organizationId])
+  @@index([displayName])
+  @@index([dui])
+  @@index([nit])
+  @@index([status])
+}
+
+model LegalCase {
+  id             String  @id @default(cuid())
+  organizationId String
+  clientId       String?
+
+  internalNumber    String
+  title             String
+  description       String?
+  caseType          String?
+  legalArea         String?
+  court             String?
+  externalReference String?
+
+  status   CaseStatus   @default(OPEN)
+  priority CasePriority @default(MEDIUM)
+
+  startDate DateTime?
+  endDate   DateTime?
+
+  assignedLawyerId String?
+  createdById      String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  client         Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  assignedLawyer User?        @relation("AssignedLawyer", fields: [assignedLawyerId], references: [id], onDelete: SetNull)
+  createdBy      User?        @relation("CaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  parties        CaseParty[]
+  activities     CaseActivity[]
+  tasks          Task[]
+  calendarEvents CalendarEvent[]
+  documents      Document[]
+  payments       Payment[]
+
+  @@unique([organizationId, internalNumber])
+  @@index([organizationId])
+  @@index([clientId])
+  @@index([assignedLawyerId])
+  @@index([status])
+  @@index([priority])
+  @@index([caseType])
+  @@index([legalArea])
+}
+
+model CaseParty {
+  id     String @id @default(cuid())
+  caseId String
+
+  name    String
+  role    String
+  email   String?
+  phone   String?
+  address String?
+  notes   String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  case LegalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([name])
+}
+
+model CaseActivity {
+  id             String  @id @default(cuid())
+  organizationId String
+  caseId         String
+  userId         String?
+
+  type         ActivityType @default(NOTE)
+  title        String
+  description  String?
+  activityDate DateTime     @default(now())
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case         LegalCase    @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([caseId])
+  @@index([userId])
+  @@index([type])
+  @@index([activityDate])
+}
+
+model Task {
+  id             String  @id @default(cuid())
+  organizationId String
+  caseId         String?
+
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+
+  dueDate     DateTime?
+  completedAt DateTime?
+
+  assigneeId  String?
+  createdById String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case         LegalCase?   @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  assignee     User?        @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([caseId])
+  @@index([assigneeId])
+  @@index([status])
+  @@index([priority])
+  @@index([dueDate])
+}
+
+model CalendarEvent {
+  id             String  @id @default(cuid())
+  organizationId String
+  caseId         String?
+
+  type        CalendarEventType @default(OTHER)
+  title       String
+  description String?
+  location    String?
+
+  startsAt DateTime
+  endsAt   DateTime?
+  allDay   Boolean   @default(false)
+
+  reminderAt  DateTime?
+  createdById String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case         LegalCase?   @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("CalendarEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([caseId])
+  @@index([type])
+  @@index([startsAt])
+  @@index([reminderAt])
+}
+
+model FileAsset {
+  id             String  @id @default(cuid())
+  organizationId String
+  uploadedById   String?
+
+  fileName     String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String
+  storageUrl   String?
+  visibility   FileVisibility @default(INTERNAL)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedBy   User?        @relation("FileUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  documents    Document[]
+
+  @@index([organizationId])
+  @@index([uploadedById])
+  @@index([mimeType])
+}
+
+model Document {
+  id             String  @id @default(cuid())
+  organizationId String
+  clientId       String?
+  caseId         String?
+  fileAssetId    String?
+  createdById    String?
+
+  title       String
+  description String?
+  category    String?
+  status      DocumentStatus @default(DRAFT)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  client       Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  case         LegalCase?   @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  fileAsset    FileAsset?   @relation(fields: [fileAssetId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([clientId])
+  @@index([caseId])
+  @@index([fileAssetId])
+  @@index([status])
+  @@index([category])
+}
+
+model Template {
+  id             String  @id @default(cuid())
+  organizationId String
+  createdById    String?
+
+  name        String
+  description String?
+  category    String?
+  content     String
+  variables   Json?
+  isActive    Boolean @default(true)
+  isSystem    Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("TemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([category])
+  @@index([isActive])
+}
+
+model Payment {
+  id             String  @id @default(cuid())
+  organizationId String
+  clientId       String?
+  caseId         String?
+
+  concept  String
+  amount   Decimal       @db.Decimal(12, 2)
+  currency String        @default("USD")
+  status   PaymentStatus @default(PENDING)
+  paidAt   DateTime?
+  dueDate  DateTime?
+  notes    String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  client       Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  case         LegalCase?   @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([clientId])
+  @@index([caseId])
+  @@index([status])
+  @@index([paidAt])
+  @@index([dueDate])
+}
+
+model Notification {
+  id             String @id @default(cuid())
+  organizationId String
+  userId         String
+
+  title     String
+  message   String?
+  type      String?
+  readAt    DateTime?
+  actionUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([readAt])
+}
+
+model AuditLog {
+  id             String  @id @default(cuid())
+  organizationId String?
+  userId         String?
+
+  action      AuditAction
+  entityType  String
+  entityId    String?
+  description String?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+
+  createdAt DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([action])
+  @@index([entityType])
+  @@index([entityId])
+  @@index([createdAt])
+}
+
+model Plan {
+  id          String  @id @default(cuid())
+  name        String
+  code        String  @unique
+  description String?
+  price       Decimal @db.Decimal(12, 2)
+  currency    String  @default("USD")
+  isActive    Boolean @default(true)
+  limits      Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id             String @id @default(cuid())
+  organizationId String
+  planId         String
+
+  status      String    @default("trial")
+  startsAt    DateTime  @default(now())
+  endsAt      DateTime?
+  trialEndsAt DateTime?
+  cancelledAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([planId])
+  @@index([status])
+}
